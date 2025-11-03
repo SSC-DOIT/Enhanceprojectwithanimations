@@ -10,18 +10,7 @@ import { CategoryChart } from './components/dashboard/CategoryChart';
 import { TicketTable } from './components/dashboard/TicketTable';
 import { ComparisonView } from './components/dashboard/ComparisonView';
 import { AutomationSavingsCard } from './components/dashboard/AutomationSavingsCard';
-import {
-  criticalTickets,
-  recentTickets,
-  tieMetrics,
-  sfdcMetrics,
-  tieTrendData,
-  sfdcTrendData,
-  tieCategoryData,
-  sfdcCategoryData,
-  tieAutomationRules,
-  sfdcAutomationRules,
-} from './lib/mockData';
+import { useAsanaData } from './hooks/useAsanaData';
 import { analyzeAutomationAnalytics } from './lib/automationAnalytics';
 import {
   AlertCircle,
@@ -31,7 +20,10 @@ import {
   Zap,
   BarChart3,
   Activity,
-  GitCompare
+  GitCompare,
+  Loader2,
+  Database,
+  CloudOff
 } from 'lucide-react';
 import { Badge } from './components/ui/badge';
 import { Separator } from './components/ui/separator';
@@ -39,13 +31,35 @@ import { Separator } from './components/ui/separator';
 export default function App() {
   const [selectedView, setSelectedView] = useState<'dashboard' | 'tie' | 'sfdc' | 'comparison'>('dashboard');
 
+  // Fetch live Asana data or use mock data
+  const {
+    criticalTickets,
+    recentTickets,
+    tieMetrics,
+    sfdcMetrics,
+    tieTrendData,
+    sfdcTrendData,
+    tieCategoryData,
+    sfdcCategoryData,
+    tieAutomationRules,
+    sfdcAutomationRules,
+    allTickets,
+    loading,
+    error,
+    isLiveData
+  } = useAsanaData();
+
   const tieCritical = criticalTickets.filter(t => t.platform === 'TIE');
   const sfdcCritical = criticalTickets.filter(t => t.platform === 'SFDC');
 
-  // Generate mock tickets for automation analytics (in real app, this would come from API)
+  // Use live tickets or generate mock tickets for automation analytics
   const allTieTickets = useMemo(() => {
+    if (isLiveData && allTickets.length > 0) {
+      return allTickets.filter(t => t.platform === 'TIE');
+    }
+
+    // Fallback to generating mock tickets if no live data
     const tickets = [...recentTickets.filter(t => t.platform === 'TIE')];
-    // Simulate historical tickets
     for (let i = 0; i < tieMetrics.totalTickets; i++) {
       tickets.push({
         id: `TIE-${10000 + i}`,
@@ -61,11 +75,15 @@ export default function App() {
       });
     }
     return tickets;
-  }, []);
+  }, [isLiveData, allTickets, recentTickets, tieMetrics, tieCategoryData]);
 
   const allSfdcTickets = useMemo(() => {
+    if (isLiveData && allTickets.length > 0) {
+      return allTickets.filter(t => t.platform === 'SFDC');
+    }
+
+    // Fallback to generating mock tickets if no live data
     const tickets = [...recentTickets.filter(t => t.platform === 'SFDC')];
-    // Simulate historical tickets
     for (let i = 0; i < sfdcMetrics.totalTickets; i++) {
       tickets.push({
         id: `SFDC-${7000 + i}`,
@@ -81,7 +99,7 @@ export default function App() {
       });
     }
     return tickets;
-  }, []);
+  }, [isLiveData, allTickets, recentTickets, sfdcMetrics, sfdcCategoryData]);
 
   const tieAutomationAnalytics = useMemo(() => 
     analyzeAutomationAnalytics(allTieTickets, tieAutomationRules),
@@ -115,14 +133,48 @@ export default function App() {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="px-3 py-1">
-                <Activity className="h-3 w-3 mr-1" />
-                Live Data
-              </Badge>
+              {loading ? (
+                <Badge variant="outline" className="px-3 py-1">
+                  <Loader2 className="h-3 w-3 mr-1 animate-spin" />
+                  Loading...
+                </Badge>
+              ) : isLiveData ? (
+                <Badge variant="outline" className="px-3 py-1 border-green-500 text-green-500">
+                  <Database className="h-3 w-3 mr-1" />
+                  Live Asana Data
+                </Badge>
+              ) : (
+                <Badge variant="outline" className="px-3 py-1 border-orange-500 text-orange-500">
+                  <CloudOff className="h-3 w-3 mr-1" />
+                  Demo Data
+                </Badge>
+              )}
             </div>
           </div>
         </div>
       </motion.header>
+
+      {/* Error Display */}
+      {error && (
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="container mx-auto px-4 py-4"
+        >
+          <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4">
+            <div className="flex items-start gap-3">
+              <AlertCircle className="h-5 w-5 text-red-600 mt-0.5" />
+              <div>
+                <h3 className="text-sm font-semibold mb-1">Error Loading Asana Data</h3>
+                <p className="text-xs text-muted-foreground">{error}</p>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Falling back to demo data. Please check your Asana API configuration in the .env file.
+                </p>
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {/* Main Navigation */}
       <div className="container mx-auto px-4 py-6">
@@ -148,6 +200,14 @@ export default function App() {
 
           {/* Dashboard View - Command Center */}
           <TabsContent value="dashboard" className="space-y-6">
+            {loading ? (
+              <div className="flex items-center justify-center py-20">
+                <div className="text-center space-y-4">
+                  <Loader2 className="h-12 w-12 animate-spin mx-auto text-primary" />
+                  <p className="text-muted-foreground">Loading Asana data...</p>
+                </div>
+              </div>
+            ) : (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -277,6 +337,7 @@ export default function App() {
                   showPlatform={true}
                 />
             </motion.div>
+            )}
           </TabsContent>
 
           {/* TIE Platform Analytics */}
